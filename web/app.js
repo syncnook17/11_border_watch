@@ -391,9 +391,8 @@ function initPeriods() {
   $("#ts_y1").innerHTML = years.slice().reverse().map((v) => `<option value="${v}">พ.ศ. ${v + BE}</option>`).join("");
   $("#ts_y2").innerHTML = yearOpts;
   $("#ts_y1").value = Math.max(2017, yNow - 8); $("#ts_y2").value = yNow; $("#ts_m1").value = 2; $("#ts_m2").value = 3;
-  applyPreset("dry1");
+  initQuickPeriods();
   $$("#page1 select, #page1 input").forEach((el) => el.addEventListener("change", checkPeriods));
-  $$(".chip[data-preset]").forEach((b) => b.addEventListener("click", () => { applyPreset(b.dataset.preset); checkPeriods(); }));
   // โหมด
   $$("#modeSeg button").forEach((b) => b.onclick = () => {
     S.mode = b.dataset.mode;
@@ -447,18 +446,85 @@ async function pickDrone(side, what) {
 function setPeriod(k, y1, m1, y2, m2) {
   $(`#${k}_y1`).value = y1; $(`#${k}_m1`).value = m1; $(`#${k}_y2`).value = y2; $(`#${k}_m2`).value = m2;
 }
-function applyPreset(p) {
-  const now = new Date();
-  const y = now.getFullYear(), m = now.getMonth() + 1;
-  if (p === "dry1" || p === "dry2") {
-    const ny = m >= 5 ? y : y - 1, back = p === "dry1" ? 1 : 2;
-    setPeriod("new", ny, 1, ny, 4); setPeriod("old", ny - back, 1, ny - back, 4);
-    return;
-  }
-  const back = Number(p.split("_")[1]);
-  let m1 = m - 2, y1 = y; if (m1 < 1) { m1 += 12; y1 -= 1; }
-  setPeriod("new", y1, m1, y, m);
-  setPeriod("old", y1 - back, m1, y - back, m);
+// ---- ช่วงเวลาสำเร็จรูป: ฤดู + ปีย้อนหลัง แยกภาพก่อน/หลัง (เลือกแล้วตั้งเดือน/ปีด้านบนให้ · แก้ด้านบนเอง = "กำหนดเอง")
+const QP_SEASONS = {
+  dry: { label: "หน้าแล้ง", m: [1, 4], tip: "ม.ค.–เม.ย. เมฆน้อย ภาพชัดที่สุด (แนะนำ)" },
+  rain: { label: "ต้นฝน", m: [5, 7], tip: "พ.ค.–ก.ค. เริ่มมีเมฆ ภาพอาจไม่ครบบางส่วน" },
+  flood: { label: "หน้าน้ำ", m: [8, 10], tip: "ส.ค.–ต.ค. เมฆมาก แต่เห็นระดับน้ำสูง / พื้นที่น้ำท่วม" },
+  cool: { label: "หน้าหนาว", m: [11, 12], tip: "พ.ย.–ธ.ค. เมฆน้อย พืชยังเขียว" },
+  last3: { label: "3 เดือนล่าสุด", tip: "นับย้อน 3 เดือนจากเดือนปัจจุบัน" },
+  year: { label: "ทั้งปี", m: [1, 12], tip: "ม.ค.–ธ.ค. รวมภาพทั้งปี เมฆน้อยลงแต่ปนหลายฤดู" },
+};
+const QP_YEARS = 8;
+
+// ช่วงเดือนของฤดู s ย้อนหลัง off ปี · ปีนี้ตัดถึงเดือนปัจจุบัน · ยังไม่ถึงฤดู = null
+function qpPeriod(s, off) {
+  const now = new Date(), m = now.getMonth() + 1, y = now.getFullYear() - off;
+  if (s === "last3") { let m1 = m - 2, y1 = y; if (m1 < 1) { m1 += 12; y1 -= 1; } return { y1, m1, y2: y, m2: m }; }
+  const [a, b] = QP_SEASONS[s].m;
+  if (off === 0 && a > m) return null;
+  return { y1: y, m1: a, y2: y, m2: off === 0 ? Math.min(b, m) : b };
+}
+
+function qpYears(k, s) {
+  const sel = $(`#pre_${k}_y`), keep = sel.value, y = new Date().getFullYear();
+  sel.innerHTML = Array.from({ length: QP_YEARS + 1 }, (_, off) => {
+    const p = s === "custom" ? {} : qpPeriod(s, off);
+    const name = off === 0 ? (s === "last3" ? "ล่าสุด" : "ปีนี้") : `${off} ปีก่อน`;
+    let note = "";
+    if (!p) note = " · ยังไม่ถึง";
+    else if (off === 0 && s !== "last3" && s !== "custom" && p.m2 < QP_SEASONS[s].m[1]) note = " · ถึงเดือนนี้";
+    return `<option value="${off}" ${p ? "" : "disabled"}>${name} ${y - off + BE}${note}</option>`;
+  }).join("");
+  sel.value = keep || "0";
+  sel.disabled = s === "custom";
+}
+
+function qpApply(k) {
+  const s = $(`#pre_${k}_s`).value;
+  qpYears(k, s);
+  if (s === "custom") return;
+  let off = +$(`#pre_${k}_y`).value, p = qpPeriod(s, off);
+  if (!p) { off = 1; $(`#pre_${k}_y`).value = "1"; p = qpPeriod(s, off); }
+  setPeriod(k, p.y1, p.m1, p.y2, p.m2);
+}
+
+// เดือน/ปีด้านบนตรงกับตัวเลือกไหน (ผู้ใช้แก้เอง → "กำหนดเอง")
+function qpSync() {
+  ["old", "new"].forEach((k) => {
+    const p = getPeriod(k), same = (q) => q && q.y1 === p.y1 && q.m1 === p.m1 && q.y2 === p.y2 && q.m2 === p.m2;
+    let hit = ["custom", ""];
+    for (const s of Object.keys(QP_SEASONS)) {
+      for (let off = 0; off <= QP_YEARS; off++) if (same(qpPeriod(s, off))) { hit = [s, String(off)]; break; }
+      if (hit[0] !== "custom") break;
+    }
+    $(`#pre_${k}_s`).value = hit[0];
+    qpYears(k, hit[0]);
+    if (hit[1]) $(`#pre_${k}_y`).value = hit[1];
+  });
+  const so = $("#pre_old_s").value, sn = $("#pre_new_s").value;
+  const tip = (s) => (QP_SEASONS[s] ? `${QP_SEASONS[s].label}: ${QP_SEASONS[s].tip}` : "");
+  $("#preHint").textContent = so === sn ? tip(sn) : [tip(so), tip(sn)].filter(Boolean).join(" · ");
+}
+
+function initQuickPeriods() {
+  const opts = Object.entries(QP_SEASONS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join("")
+    + `<option value="custom" hidden>กำหนดเอง</option>`;
+  ["old", "new"].forEach((k) => {
+    $(`#pre_${k}_s`).innerHTML = opts;
+    $(`#pre_${k}_s`).addEventListener("change", (e) => {
+      // เปลี่ยนฤดูของภาพหลัง: ถ้าภาพก่อนเป็นฤดูเดียวกันอยู่ ให้ตามไปด้วย (เทียบฤดูเดียวกันผลแม่นกว่า)
+      if (k === "new" && $("#pre_old_s").value === e.target.dataset.prev) { $("#pre_old_s").value = e.target.value; qpApply("old"); }
+      qpApply(k); checkPeriods();
+    });
+    $(`#pre_${k}_s`).addEventListener("focus", (e) => { e.target.dataset.prev = e.target.value; });
+    $(`#pre_${k}_y`).addEventListener("change", () => { qpApply(k); checkPeriods(); });
+  });
+  // ค่าเริ่มต้น: หน้าแล้งล่าสุดที่ครบฤดู เทียบกับปีก่อนหน้า
+  const offNew = new Date().getMonth() + 1 >= 5 ? 0 : 1;
+  ["old", "new"].forEach((k) => { $(`#pre_${k}_s`).value = "dry"; qpYears(k, "dry"); });
+  $("#pre_new_y").value = String(offNew); $("#pre_old_y").value = String(offNew + 1);
+  qpApply("new"); qpApply("old");
 }
 function getPeriod(k) {
   return { y1: +$(`#${k}_y1`).value, m1: +$(`#${k}_m1`).value, y2: +$(`#${k}_y2`).value, m2: +$(`#${k}_m2`).value };
@@ -503,6 +569,8 @@ function checkPeriods() {
     if (anyDrone() && S.src.old.kind !== S.src.new.kind) msgs.push("เทียบดาวเทียมกับโดรน: เหมาะกับการเปลี่ยนแปลงขนาดใหญ่ เช่น ขอบเกาะ ตลิ่ง การถางพื้นที่");
   }
   $("#satPresets").hidden = S.mode !== "pair" || !(S.src.old.kind === "sat" || S.src.new.kind === "sat");
+  ["old", "new"].forEach((k) => { $(`#pre_${k}`).style.visibility = S.src[k].kind === "sat" ? "" : "hidden"; });
+  qpSync();
   $("#sensorCard").hidden = S.mode === "pair" && !anySat();
   const w = $("#periodWarn");
   w.hidden = !msgs.length; w.innerHTML = msgs.join("<br>");
@@ -637,10 +705,16 @@ function initPlaceSearch() {
   inp.addEventListener("blur", () => setTimeout(hidePlaces, 200));
 }
 
+function geoRef() {
+  if (!mapAoi || mapAoi.getZoom() < 9) return "";
+  const c = mapAoi.getCenter();
+  return `&lat=${c.lat.toFixed(3)}&lon=${c.lng.toFixed(3)}`;
+}
+
 async function suggestPlaces(q) {
   const seq = ++GEO.seq;
   try {
-    const r = await api(`/api/geocode?mode=suggest&q=${encodeURIComponent(q)}`);
+    const r = await api(`/api/geocode?mode=suggest&q=${encodeURIComponent(q)}${geoRef()}`);
     if (seq === GEO.seq && $("#gotoInput").value.trim() === q) showPlaces(r.results);
   } catch (e) { /* ระหว่างพิมพ์ไม่ต้องแจ้งเตือน */ }
 }
@@ -690,8 +764,9 @@ async function gotoCoord() {
   }
   try {
     GEO.seq++;
-    const r = await withBusy("กำลังค้นหาสถานที่", q, () => api(`/api/geocode?mode=search&q=${encodeURIComponent(q)}`));
-    if (r.results.length === 1) pickPlace(r.results[0]);
+    const r = await withBusy("กำลังค้นหาสถานที่", q, () => api(`/api/geocode?mode=search&q=${encodeURIComponent(q)}${geoRef()}`));
+    const one = r.results.length === 1 && r.results[0].name.replace(/\s/g, "").includes(q.replace(/\s/g, "").slice(0, 4));
+    if (one) pickPlace(r.results[0]);
     else showPlaces(r.results, "ไม่พบสถานที่ ลองพิมพ์ชื่ออื่น หรือใส่ชื่ออำเภอ/จังหวัดต่อท้าย");
   } catch (e) { toast(e.message, 4000); }
 }
@@ -881,6 +956,7 @@ function initResultMap() {
   $$("#resTabs button").forEach((b) => b.onclick = () => openTab(b.dataset.tab));
   $("#importBtn").onclick = importGis;
   $$(".exp-btn").forEach((b) => b.onclick = () => doExport(b.dataset.exp, b));
+  $("#linePrev").onclick = () => previewLine();
   $("#kmzBtn").onclick = doKmz;
   $("#pinBtn").onclick = () => setTool(mapRes._tool === "pin" ? null : "pin");
   $("#measureBtn").onclick = () => setTool(mapRes._tool === "measure" ? null : "measure");
@@ -1000,10 +1076,22 @@ function setAllVis(on) {
   renderLayerList(); renderLayerPanel();
 }
 
+// tile ของผลลัพธ์โหลดไม่ได้: ตรวจว่าเซิร์ฟเวอร์ยังมีผลลัพธ์อยู่ไหม (เริ่มใหม่ = ข้อมูลในหน่วยความจำหาย)
+let _lostChecked = 0;
+async function checkLayerLost(ev) {
+  if (Date.now() - _lostChecked < 30000) return;
+  _lostChecked = Date.now();
+  const r = await fetch(ev.tile.src, { cache: "no-store" }).catch(() => null);
+  if (r && r.status === 404) {
+    modal("ผลลัพธ์บนเซิร์ฟเวอร์หายไป",
+      "เซิร์ฟเวอร์ถูกเริ่มใหม่ (เช่น ปิด-เปิดโปรแกรม หรือแก้โค้ดในโหมดพัฒนา) ภาพผลลัพธ์บนแผนที่จึงแสดงไม่ครบ กรุณากดประมวลผลใหม่");
+  }
+}
+
 function openTab(name) {
   $$("#resTabs button").forEach((x) => x.classList.toggle("on", x.dataset.tab === name));
   $$(".tab-body").forEach((t) => (t.hidden = t.id !== `tab-${name}`));
-  if (name === "exp") renderKmzItems();
+  if (name === "exp") { renderKmzItems(); initLineArea(); }
   if (name === "zone") renderZoneLayers();
 }
 
@@ -1092,6 +1180,7 @@ function showResult() {
   oldLyr = L.tileLayer(`/tiles/${R.layers.old}/{z}/{x}/{y}.png`, opt("oldPane", "old"));
   newLyr = L.tileLayer(`/tiles/${R.layers.new}/{z}/{x}/{y}.png`, opt("newPane", "new"));
   newLyr2 = L.tileLayer(`/tiles/${R.layers.new}/{z}/{x}/{y}.png`, opt("newPane", "new"));
+  [oldLyr, newLyr, newLyr2].forEach((l) => l.on("tileerror", checkLayerLost));
   setViewMode("swipe");
   $("#tagOld").textContent = R.old.label;
   $("#tagNew").textContent = R.new.label;
@@ -1106,7 +1195,6 @@ function showResult() {
     ${reg}<div class="muted">ศูนย์กลาง ${fmtName()}: <b>${fmtCoord(R.center)}</b></div>`;
   const w = $("#resWarn");
   const warns = [...R.warnings];
-  if (R.use_ai) warns.push("ภาพดาวเทียมที่ผ่าน AI ใช้ดูด้วยตาเท่านั้น ไม่ใช่หลักฐาน");
   w.hidden = !warns.length; w.innerHTML = warns.join("<br>");
   renderLegend(); refreshChanges(); refreshObjects(); renderAi(); renderShore();
   $("#zoneBody").innerHTML = "";
@@ -1590,7 +1678,13 @@ async function chooseFolder() {
   let f;
   if (hasNative()) {
     try { f = await window.pywebview.api.choose_folder(); } catch (e) { modal("เปิดหน้าต่างเลือกโฟลเดอร์ไม่ได้", String(e && e.message || e)); return null; }
-  } else f = prompt("พิมพ์ตำแหน่งโฟลเดอร์ที่จะบันทึก", last || "C:\\Users\\Public\\Documents");
+  } else {
+    // เปิดผ่านเบราว์เซอร์: ให้เซิร์ฟเวอร์ในเครื่องเปิดหน้าต่างเลือกโฟลเดอร์ของ Windows (ไม่ได้ค่อยพิมพ์เอง)
+    toast("เลือกโฟลเดอร์ในหน้าต่างที่เปิดขึ้น (ถ้าไม่เห็น ดูที่แถบงาน)", 5000);
+    try { f = (await api("/api/pick_folder", { last })).folder; } catch (e) {
+      f = prompt(`เปิดหน้าต่างเลือกโฟลเดอร์ไม่ได้ (${e.message})\nพิมพ์ตำแหน่งโฟลเดอร์ที่จะบันทึก`, last || "C:\\Users\\Public\\Documents");
+    }
+  }
   if (f) { try { localStorage.setItem("bw_folder", f); } catch (e) { /* ignore */ } }
   return f;
 }
@@ -1647,7 +1741,10 @@ async function doExport(kind, btn) {
   Busy.show("กำลังส่งออกไฟล์", "เตรียมข้อมูล…");
   try {
     const body = { kind, folder };
-    if (kind === "png" || kind === "all") { Busy.set(0.05, "สร้างภาพสำหรับส่ง LINE"); body.png = await makeLinePng(); }
+    if (kind === "png" || kind === "all") {
+      if (S.result.mode === "timeseries") { Busy.set(0.05, "สร้างภาพสำหรับส่ง LINE"); body.png = await makeLinePng(); }
+      else { body.area_name = $("#lineArea").value.trim(); body.sketch = SK.feats.length ? skGeoJSON() : null; }
+    }
     if (kind === "pdf" || kind === "all") { Busy.set(0.15, "สร้างหน้ารายงาน PDF"); body.pages = await makeReportPages(); }
     showSaved(await apiTask("กำลังส่งออกไฟล์", "/api/export", body, "บันทึกไฟล์…"));
   } catch (e) { modal("ส่งออกไม่สำเร็จ", e.message); }
@@ -1695,57 +1792,50 @@ async function drawReportHead(ctx, W, h) {
   }
 }
 
+// แผนที่ส่ง LINE: โหมดเทียบ 2 ช่วงเวลา เซิร์ฟเวอร์สร้างเอง ภาพเดียว ก่อนบน หลังล่าง (core/linemap.py) · ที่นี่เฉพาะโหมดย้อนหลังหลายปี
 async function makeLinePng() {
   await document.fonts.load("700 20px Sarabun");
-  const R = S.result, W = 1080;
   const c = $("#reportCanvas");
-  const ctx = c.getContext("2d");
-  const head = 170;
-  if (R.mode === "timeseries") return makeTsPng(ctx, c);
-  const [io, inew] = await Promise.all([loadImg("/api/report_image/old?max_size=1080&outline=0"), loadImg("/api/report_image/new?max_size=1080&outline=1")]);
-  const ih = Math.round((W / 2) * (io.height / io.width));
-  const sumRows = R.summary.filter((s) => s.count);
-  const objRows = R.objects && R.objects.new ? R.objects.new.summary : [];
-  const foot = 60 + Math.ceil(sumRows.length / 2) * 36 + (objRows.length ? 40 + Math.ceil(objRows.length / 2) * 34 : 0);
-  c.width = W; c.height = head + ih + 46 + foot;
-  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
-  await drawReportHead(ctx, W, head);
-  ctx.fillStyle = "#fff"; ctx.font = "700 40px Sarabun";
-  ctx.fillText("การเปลี่ยนแปลงพื้นที่ชายแดน", 28, 56);
-  ctx.font = "600 26px Sarabun";
-  ctx.fillText(`MGRS ${Geo.mgrs(R.center.lat, R.center.lon, 5)}`, 28, 98);
-  ctx.font = "600 22px Sarabun";
-  ctx.fillText(`${R.center.latlon}  ·  พื้นที่ ${fmt(R.area.area_rai, 0)} ไร่`, 28, 132);
-  ctx.font = "20px Sarabun"; ctx.fillStyle = BRAND.redLight;
-  ctx.fillText(`สร้างเมื่อ ${R.created}`, 28, 160);
-  fitImage(ctx, io, 0, head, W / 2 - 2, ih);
-  fitImage(ctx, inew, W / 2 + 2, head, W / 2 - 2, ih);
-  ctx.fillStyle = "#8b5cf6"; ctx.fillRect(0, head + ih, W / 2, 46);
-  ctx.fillStyle = "#10b981"; ctx.fillRect(W / 2, head + ih, W / 2, 46);
-  ctx.fillStyle = "#fff"; ctx.font = "700 24px Sarabun";
-  ctx.fillText(`เก่า: ${R.old.label}`, 16, head + ih + 32);
-  ctx.fillText(`ใหม่: ${R.new.label}`, W / 2 + 16, head + ih + 32);
-  let y = head + ih + 46 + 38;
-  ctx.font = "600 21px Sarabun";
-  sumRows.forEach((s, i) => {
-    const x = i % 2 ? 560 : 20;
-    if (i && i % 2 === 0) y += 36;
-    ctx.fillStyle = s.color; ctx.fillRect(x, y - 18, 22, 22);
-    ctx.fillStyle = "#111"; ctx.fillText(`${s.name}: ${s.count} (${fmtArea(s.area_rai)})`, x + 30, y);
-  });
-  if (objRows.length) {
-    y += 46; ctx.fillStyle = BRAND.red; ctx.font = "700 22px Sarabun"; ctx.fillText("วัตถุที่ AI ตรวจพบ (ภาพใหม่)", 20, y);
-    ctx.font = "600 20px Sarabun";
-    objRows.forEach((s, i) => {
-      const x = i % 2 ? 560 : 20;
-      if (i % 2 === 0) y += 34;
-      ctx.fillStyle = s.color; ctx.fillRect(x, y - 17, 20, 20);
-      ctx.fillStyle = "#111"; ctx.fillText(`${s.name}: ${s.count}`, x + 28, y);
+  return makeTsPng(c.getContext("2d"), c);
+}
+
+// ชื่อบริเวณบนหัวแผนที่ LINE: เติมจากพิกัดกลางให้ก่อน (ครั้งเดียวต่อผลลัพธ์) ผู้ใช้แก้ได้
+async function initLineArea() {
+  const R = S.result, card = $("#lineCard");
+  card.hidden = !R || R.mode !== "pair";
+  if (card.hidden || S.lineAreaFor === R) return;
+  S.lineAreaFor = R;
+  const inp = $("#lineArea"), ph = inp.placeholder;
+  inp.value = ""; inp.placeholder = "กำลังหาชื่อบริเวณจากพิกัด…";
+  try {
+    const r = await api("/api/area_name");
+    if (S.lineAreaFor === R && !inp.value) inp.value = r.name;
+  } catch (e) { /* ออฟไลน์: ให้ผู้ใช้พิมพ์เอง */ } finally { inp.placeholder = ph; }
+}
+
+async function previewLine() {
+  Busy.show("กำลังสร้างแผนที่ส่ง LINE", "ภาพก่อน + ภาพหลัง");
+  let img;
+  try {
+    const r = await fetch("/api/line_map", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ area_name: $("#lineArea").value.trim(), sketch: SK.feats.length ? skGeoJSON() : null }),
     });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || `ผิดพลาด (${r.status})`);
+    img = await loadImg(URL.createObjectURL(await r.blob()));
+  } catch (e) {
+    Busy.hide();
+    modal("สร้างแผนที่ไม่สำเร็จ", e.message);
+    return;
   }
-  ctx.fillStyle = "#666"; ctx.font = "16px Sarabun";
-  ctx.fillText(`${BRAND.app} · ${BRAND.team} ${BRAND.unit} · ผล AI ควรตรวจสอบด้วยตาก่อนใช้งาน`, 20, c.height - 10);
-  return c.toDataURL("image/png");
+  Busy.hide();
+  img.className = "line-prev"; img.alt = "แผนที่ส่ง LINE";
+  img.title = "คลิกเพื่อสลับขยายเต็มขนาด";
+  img.addEventListener("click", () => img.classList.toggle("full"));
+  const wrap = document.createElement("div");
+  wrap.className = "line-prev-wrap";
+  wrap.append(img);
+  modal("ตัวอย่างแผนที่ส่ง LINE (คลิกภาพเพื่อขยาย)", wrap);
 }
 
 function tsChartSvg(w, h) {
@@ -1800,7 +1890,7 @@ async function makeReportPages() {
   };
   const footer = (ctx, n) => {
     ctx.fillStyle = "#666"; ctx.font = "16px Sarabun";
-    ctx.fillText(`${BRAND.app} · ${BRAND.team} ${BRAND.unit} · พิกัดอ้างอิง MGRS / WGS84 · ผล AI ควรตรวจสอบด้วยตาก่อนใช้งาน`, M, H - 36);
+    ctx.fillText(`${BRAND.app} · ${BRAND.unit} · ${BRAND.team} · พิกัดอ้างอิง MGRS / WGS84 · ผล AI ควรตรวจสอบด้วยตาก่อนใช้งาน`, M, H - 36);
     ctx.textAlign = "right"; ctx.fillText(`หน้า ${n}`, W - M, H - 36); ctx.textAlign = "left";
   };
   const table = (ctx, y, head, rows, cols) => {
@@ -1824,7 +1914,7 @@ async function makeReportPages() {
   if (emb) ctx.drawImage(emb, W - M - 66, 36, 66, 66 * emb.height / emb.width);
   ctx.fillStyle = BRAND.black; ctx.font = "700 40px Sarabun"; ctx.fillText(title, M, 86);
   ctx.font = "20px Sarabun"; ctx.fillStyle = "#555";
-  ctx.fillText(`จัดทำเมื่อ ${R.created} ด้วยโปรแกรม ${BRAND.app} · ${BRAND.team} ${BRAND.unit}`, M, 120);
+  ctx.fillText(`จัดทำเมื่อ ${R.created} ด้วยโปรแกรม ${BRAND.app} · ${BRAND.unit} · ${BRAND.team}`, M, 120);
   const info = [
     ["ศูนย์กลาง (MGRS)", Geo.mgrs(R.center.lat, R.center.lon, 5)],
     ["UTM / Lat-Lon", `${R.center.utm}   ·   ${R.center.latlon}`],
@@ -2156,7 +2246,7 @@ async function skCoordDialog(map) {
   const wrap = document.createElement("div");
   wrap.innerHTML = `<div class="opt-row conv-row"><label>สร้างเป็น</label><select id="skCType">
       <option value="Point">จุด (1 บรรทัด = 1 จุด)</option><option value="LineString">เส้น (เรียงตามบรรทัด)</option><option value="Polygon">รูปปิด (เรียงตามบรรทัด)</option></select></div>
-    <textarea id="skCText" rows="7" class="sk-ta" placeholder="47Q MU 12345 67890&#10;ป้อม 1 | 47Q MU 52348 48412&#10;16.7152, 98.5687&#10;47 452348 1848412"></textarea>
+    <textarea id="skCText" rows="7" class="sk-ta" placeholder="48Q TE 57725 78061&#10;ป้อม 1 | 48Q TE 57100 78500&#10;17.8770, 102.7135&#10;48 257725 1978062"></textarea>
     <small class="muted block">รองรับ MGRS, UTM, ละติจูด/ลองจิจูด · ใส่ชื่อจุดได้ด้วย "ชื่อ | พิกัด"</small>
     <div class="opt-row conv-row"><label>ชื่อเส้น/รูป</label><input id="skCName" placeholder="(ใช้ชื่ออัตโนมัติ)"></div>`;
   setTimeout(() => $("#skCText", wrap).focus(), 50);
@@ -2173,7 +2263,7 @@ async function skCoordDialog(map) {
       catch (e) { bad.push(`บรรทัด ${i + 1}: ${lines[i]}`); }
     }
   });
-  if (bad.length) await modal("บางบรรทัดอ่านพิกัดไม่ได้", bad.join("\n") + "\n\nตัวอย่าง: 47Q MU 12345 67890 หรือ 16.7152, 98.5687");
+  if (bad.length) await modal("บางบรรทัดอ่านพิกัดไม่ได้", bad.join("\n") + "\n\nตัวอย่าง: 48Q TE 57725 78061 หรือ 17.8770, 102.7135");
   const need = { Point: 1, LineString: 2, Polygon: 3 }[type];
   if (pts.length < need) { if (pts.length || !bad.length) toast(`ต้องมีพิกัดอย่างน้อย ${need} จุด`, 3500); return; }
   const nm = $("#skCName", wrap).value.trim();
@@ -2530,11 +2620,11 @@ function openAbout() {
   const d = document.createElement("div");
   d.className = "about";
   d.innerHTML = `
-    <div class="about-logos"><img src="img/emblem.png" alt=""><img src="img/raven.png" alt=""></div>
+    <div class="about-logos"><img class="main" src="img/emblem.png" alt="ตรากองกำลังสุรศักดิ์มนตรี"><img class="sub" src="img/raven.png" alt="ตรา RAVEN UAV TEAM"></div>
     <div class="about-name"><span>S.</span>BorderWatch</div>
     <div>ระบบติดตามการเปลี่ยนแปลงพื้นที่ชายแดนจากภาพดาวเทียมและโดรน</div>
+    <div class="about-unit">${BRAND.unit}</div>
     <div class="about-team">${BRAND.team}</div>
-    <div>${BRAND.unit}</div>
     <div class="about-dev">พัฒนาโดย <img src="img/ddm.png" alt="DDM"> ${BRAND.dev}</div>
     <small class="muted block">รุ่น ${(S.info && S.info.version) || "-"}</small>`;
   modal("เกี่ยวกับโปรแกรม", d);

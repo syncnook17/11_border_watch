@@ -71,7 +71,7 @@ def parse(q: str) -> tuple[float, float]:
             return b, a
         if abs(b) <= 90 and abs(a) <= 180:
             return a, b
-    raise ValueError("ไม่เข้าใจรูปแบบพิกัด ตัวอย่าง: 16.7152, 98.5687 หรือ 47 456789 1845678 หรือ 47Q MU 12345 67890")
+    raise ValueError("ไม่เข้าใจรูปแบบพิกัด ตัวอย่าง: 17.8770, 102.7135 หรือ 48 257725 1978062 หรือ 48Q TE 57725 78061")
 
 
 def transformer(src, dst) -> Transformer:

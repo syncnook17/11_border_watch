@@ -93,6 +93,13 @@ select:focus, input:focus { outline: 2px solid rgba(200,16,46,.45); outline-offs
 .leaflet-container path.leaflet-interactive:focus,
 .leaflet-container .leaflet-interactive:focus { outline: none; }
 .presets { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0; color: var(--muted); font-size: 14px; }
+.presets-card { margin-top: 12px; }
+.presets-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; margin-bottom: 2px; }
+.presets-card .period-grid { gap: 26px; }
+.pre-tag { justify-self: start; color: #fff; font-size: 13px; font-weight: 700; padding: 2px 10px; border-radius: 3px; background: var(--ink); }
+.pre-tag.new { background: var(--primary); }
+.period-row select:disabled { color: var(--muted); }
+.pre-hint { color: var(--muted); }
 .chip { border: 1px solid var(--line); background: #fff; border-radius: 3px; padding: 3px 10px; cursor: pointer; font-size: 14px; }
 .chip:hover { border-color: var(--primary); }
 .radio-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -216,6 +223,11 @@ pre#progLog { max-height: 220px; overflow: auto; background: var(--soft); border
 .icon-btn:hover { background: var(--soft); }
 
 .exp-grid { display: grid; gap: 6px; margin-top: 10px; }
+.line-btns { display: grid; gap: 6px; margin-top: 8px; }
+.modal-box:has(.line-prev) { width: min(900px, 96vw); }
+.line-prev-wrap { max-height: 76vh; overflow: auto; border: 1px solid var(--line); }
+.line-prev { display: block; width: 100%; cursor: zoom-in; }
+.line-prev.full { width: auto; max-width: none; cursor: zoom-out; }
 .exp-btn { text-align: left; border: 1px solid var(--line); background: #fff; border-radius: 3px; padding: 8px 10px; cursor: pointer; }
 .exp-btn b { display: block; } .exp-btn small { color: var(--muted); }
 .exp-btn:hover { background: var(--soft); }
@@ -350,8 +362,10 @@ pre#progLog { max-height: 220px; overflow: auto; background: var(--soft); border
 
 /* ---------- เกี่ยวกับโปรแกรม ---------- */
 .about { text-align: center; white-space: normal; }
-.about-logos { display: flex; justify-content: center; align-items: center; gap: 22px; margin: 4px 0 12px; }
-.about-logos img { height: 96px; }
+.about-logos { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 4px 0 12px; }
+.about-logos img.main { height: 110px; }
+.about-logos img.sub { height: 72px; }
+.about-unit { font-weight: 700; font-size: 17px; margin-top: 6px; }
 .about-name { font-size: 26px; font-weight: 700; } .about-name span { color: var(--primary); }
 .about-team { font-weight: 700; letter-spacing: 1px; margin-top: 2px; }
 .about-dev { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14px; }

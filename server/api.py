@@ -20,7 +20,7 @@ from pathlib import Path
 
 import anyio
 import numpy as np
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -28,6 +28,11 @@ from shapely.geometry import mapping, shape
 
 from core import change, convert, coords, detect, drone, export, gis_import, kmz, mgrs_grid, render, shoreline, sr, stac, zones
 from core.paths import WEB_DIR, WORK_DIR
+
+# โหลด rio_tiler ล่วงหน้าครั้งเดียว: ถ้าปล่อยให้ import ครั้งแรกตอนขอ tile หลายภาพพร้อมกัน
+# เธรดจะชนกันเป็น _DeadlockError แล้ว tile ช่องนั้นหายไป (เกิดหลังเริ่มเซิร์ฟเวอร์ใหม่)
+import rio_tiler.errors  # noqa: E402,F401
+import rio_tiler.io  # noqa: E402,F401
 
 APP_VERSION = "2.0.1"
 MAX_KM = 15.5        # ดาวเทียม: ยอมเกินเล็กน้อยจาก 15 กม.
@@ -153,7 +158,9 @@ class ExportReq(BaseModel):
     task: str | None = None
     kind: str            # geotiff | vector | png | pdf | all
     folder: str
-    png: str | None = None
+    png: str | None = None          # ภาพ LINE ที่หน้าจอวาด (โหมดย้อนหลังหลายปี)
+    area_name: str = ""             # ชื่อบริเวณบนหัวแผนที่ LINE (โหมดเทียบ 2 ช่วงเวลา)
+    sketch: dict | None = None      # สิ่งที่วาดบนแผนที่ (GeoJSON) แสดงบนแผนที่ LINE
     pages: list[str] | None = None
 
 
@@ -286,14 +293,14 @@ def parse_coord(q: str):
 
 
 @app.get("/api/geocode")
-def geocode(q: str, mode: str = "search"):
+def geocode(q: str, mode: str = "search", lat: float | None = None, lon: float | None = None):
     """ค้นหาชื่อสถานที่ (mode: suggest = ระหว่างพิมพ์ | search = กด Enter)"""
     import requests
 
     from core import geocode as gc
 
     try:
-        return {"results": list(gc.search(q, mode))}
+        return {"results": list(gc.search(q, mode, lat, lon))}
     except requests.RequestException as e:
         raise HTTPException(502, f"ค้นหาสถานที่ไม่ได้ (ต้องใช้อินเทอร์เน็ต): {e}") from e
 
@@ -421,13 +428,16 @@ def result():
 
 @app.get("/tiles/{lid}/{z}/{x}/{y}.png")
 def tiles(lid: str, z: int, x: int, y: int):
+    no_store = {"Cache-Control": "no-store"}
     lay = LAYERS.get(lid)
-    if not lay:
-        return Response(render.empty_png(), media_type="image/png")
+    if not lay:  # เช่น เซิร์ฟเวอร์เพิ่งเริ่มใหม่ ชั้นข้อมูลในหน่วยความจำหายไป
+        return Response(render.empty_png(), status_code=404, media_type="image/png", headers=no_store)
     try:
         png = render.tile_png(lay["path"], z, x, y, lay.get("render"))
-    except Exception:  # noqa: BLE001
-        png = render.empty_png()
+    except Exception as e:  # noqa: BLE001
+        # ห้าม cache: ไม่งั้นช่องนี้จะว่างค้างจนกว่า cache หมดอายุ (เห็นเป็นสี่เหลี่ยมโหว่บนแผนที่)
+        print(f"[tile] {lid} {z}/{x}/{y}: {type(e).__name__}: {e}", file=sys.stderr)
+        return Response(render.empty_png(), status_code=503, media_type="image/png", headers=no_store)
     return Response(png, media_type="image/png", headers={"Cache-Control": "max-age=3600"})
 
 
@@ -529,6 +539,42 @@ def report_image(which: str, max_size: int = 1400, outline: int = 1):
     return Response(img, media_type="image/png")
 
 
+def _line_map(area_name: str, sketch: dict | None = None) -> bytes:
+    from core import linemap
+
+    return linemap.render_line_map(JOB.files["rgb_old"], JOB.files["rgb_new"], JOB.result,
+                                   JOB.files.get("feats", []), area_name, sketch)
+
+
+class LineMapReq(BaseModel):
+    area_name: str = ""
+    sketch: dict | None = None
+
+
+@app.post("/api/line_map")
+def line_map(req: LineMapReq):
+    """ตัวอย่างแผนที่ส่ง LINE: ภาพเดียว ภาพก่อนอยู่บน ภาพหลังอยู่ล่าง (JPEG ความละเอียดสูง)"""
+    if not JOB or JOB.state != "done" or JOB.result.get("mode") != "pair":
+        raise HTTPException(404, "ไม่มีผลลัพธ์บนเซิร์ฟเวอร์ (ถ้าเซิร์ฟเวอร์เพิ่งเริ่มใหม่ ต้องประมวลผลใหม่)")
+    return Response(_line_map(req.area_name, req.sketch), media_type="image/jpeg",
+                    headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/area_name")
+def api_area_name():
+    """ชื่อบริเวณจากพิกัดกลางของผลลัพธ์ (OpenStreetMap) ใช้เติมให้ก่อน ผู้ใช้แก้ได้"""
+    import requests
+    from core import geocode as gc
+
+    if not JOB or not JOB.result:
+        raise HTTPException(400, "ยังไม่มีผลลัพธ์")
+    c = JOB.result["center"]
+    try:
+        return {"name": gc.area_name(c["lat"], c["lon"])}
+    except requests.RequestException as e:
+        raise HTTPException(502, f"หาชื่อบริเวณไม่ได้ (ต้องใช้อินเทอร์เน็ต): {e}") from e
+
+
 def _out_dir(folder: str) -> tuple[Path, str]:
     f = Path(folder)
     if not f.exists():
@@ -556,7 +602,12 @@ def do_export(req: ExportReq):
         objs = JOB.files.get("objects_new", [])
         if objs:
             written += export.write_vectors(objs, out_dir, base, "objects")
-    if "png" in kinds and req.png:
+    if "png" in kinds and JOB.result.get("mode") == "pair":
+        prog(0.5, "สร้างแผนที่ส่ง LINE")
+        path = out_dir / f"{base}_LINE.jpg"
+        path.write_bytes(_line_map(req.area_name, req.sketch))
+        written.append(path)
+    elif "png" in kinds and req.png:
         written.append(export.write_png(req.png, out_dir / f"{base}_LINE.png"))
     if "pdf" in kinds and req.pages:
         prog(0.85, "สร้างรายงาน PDF")
@@ -740,6 +791,38 @@ def _desc(f: dict, area: str) -> str:
     c = f["center"]
     sc = f" · ความมั่นใจ {f['score']:.0%}" if f.get("score") else ""
     return f"<b>MGRS</b> {c['mgrs']}<br>{c['latlon']}<br>{area}{sc}"
+
+
+_pick_lock = threading.Lock()
+
+
+@app.post("/api/pick_folder")
+def pick_folder(request: Request, body: dict):
+    """หน้าต่างเลือกโฟลเดอร์ของ Windows สำหรับตอนเปิดผ่านเบราว์เซอร์ (เครื่องเดียวกันเท่านั้น)
+    โปรแกรม .exe ใช้หน้าต่างของ pywebview อยู่แล้ว (app.py: choose_folder)"""
+    if not request.client or request.client.host not in ("127.0.0.1", "::1"):
+        raise HTTPException(403, "เลือกโฟลเดอร์ได้เฉพาะเครื่องที่รันโปรแกรม")
+    import tkinter
+    from tkinter import filedialog
+
+    start = body.get("last") or ""
+    if not Path(start).is_dir():
+        start = str(Path.home() / "Documents")
+    if not _pick_lock.acquire(blocking=False):
+        raise HTTPException(409, "หน้าต่างเลือกโฟลเดอร์เปิดอยู่แล้ว")
+    try:
+        root = tkinter.Tk()
+        root.withdraw()
+        root.attributes("-topmost", True)  # ให้หน้าต่างขึ้นหน้าเบราว์เซอร์
+        root.update()
+        try:
+            f = filedialog.askdirectory(parent=root, initialdir=start, mustexist=True,
+                                        title=body.get("title") or "เลือกโฟลเดอร์ที่จะบันทึกไฟล์")
+        finally:
+            root.destroy()
+    finally:
+        _pick_lock.release()
+    return {"folder": str(Path(f)) if f else None}
 
 
 @app.post("/api/open_folder")

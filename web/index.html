@@ -84,12 +84,16 @@
             </div>
           </div>
         </div>
-        <div class="presets" id="satPresets">
-          <span>ช่วงเวลาสำเร็จรูป (ดาวเทียม):</span>
-          <button class="chip" data-preset="dry1">หน้าแล้ง ปีก่อน / ปีนี้</button>
-          <button class="chip" data-preset="dry2">หน้าแล้ง 2 ปีก่อน / ปีนี้</button>
-          <button class="chip" data-preset="last3_1">3 เดือนล่าสุด / 1 ปีก่อน</button>
-          <button class="chip" data-preset="last3_2">3 เดือนล่าสุด / 2 ปีก่อน</button>
+        <div class="card compact presets-card" id="satPresets">
+          <div class="presets-head"><b>ช่วงเวลาสำเร็จรูป (ดาวเทียม)</b>
+            <small class="muted">เลือกแล้วตั้งเดือน/ปีในกรอบด้านบนให้อัตโนมัติ</small></div>
+          <div class="period-grid">
+            <div class="period-row" id="pre_old"><label class="pre-tag">ก่อน</label>
+              <select id="pre_old_s" aria-label="ฤดูของภาพเก่า"></select><select id="pre_old_y" aria-label="ปีของภาพเก่า"></select></div>
+            <div class="period-row" id="pre_new"><label class="pre-tag new">หลัง</label>
+              <select id="pre_new_s" aria-label="ฤดูของภาพใหม่"></select><select id="pre_new_y" aria-label="ปีของภาพใหม่"></select></div>
+          </div>
+          <small class="pre-hint" id="preHint"></small>
         </div>
       </div>
 
@@ -138,11 +142,11 @@
         <div class="card compact">
           <div class="card-title">ค้นหาสถานที่ / พิกัด</div>
           <div class="goto">
-            <input id="gotoInput" placeholder="เช่น ด่านแม่สอด หรือ 47Q MU 51187 48759" autocomplete="off">
+            <input id="gotoInput" placeholder="เช่น ท่าเสด็จ หนองคาย หรือ 48Q TE 57725 78061" autocomplete="off">
             <button class="btn" id="gotoBtn">ไป</button>
             <div class="geo-list" id="geoList" hidden></div>
           </div>
-          <small class="muted">ชื่อสถานที่ (หมู่บ้าน อำเภอ ด่าน ฯลฯ) / MGRS / UTM (47 456789 1845678) / ละติจูด, ลองจิจูด</small>
+          <small class="muted">ชื่อสถานที่ (หมู่บ้าน อำเภอ ด่าน ฯลฯ ใส่ชื่ออำเภอ/จังหวัดต่อท้ายจะเจอง่ายขึ้น) / MGRS / UTM (48 257725 1978062) / ละติจูด, ลองจิจูด</small>
         </div>
         <div class="card compact aoi-info" id="aoiInfo">
           <div class="muted">ยังไม่ได้เลือกพื้นที่</div>
@@ -171,11 +175,12 @@
         <label class="check"><input type="checkbox" id="doShore" checked>
           <span><b>วิเคราะห์ตลิ่ง / เกาะดอน</b> (กัดเซาะ ดินงอก พื้นที่เกาะ ระยะตลิ่งขยับ) <small class="muted">ต้องมีลำน้ำในพื้นที่</small></span></label>
         <div class="opt-row">
-          <label>ความไวในการตรวจจับ</label>
+          <label>ความแม่นยำในการตรวจจับ</label>
+          <!-- value = ความไวของตัวตรวจจับ (มาก = จับได้มาก): แม่นยำสูง = ความไวต่ำ -->
           <select id="sensitivity">
-            <option value="0.8">ต่ำ (เฉพาะการเปลี่ยนแปลงชัดเจน)</option>
+            <option value="0.8">สูง · เฉพาะการเปลี่ยนแปลงที่ชัดเจน จุดหลอกน้อย</option>
             <option value="1" selected>ปกติ (แนะนำ)</option>
-            <option value="1.3">สูง (จับได้มากขึ้น อาจมีจุดหลอก)</option>
+            <option value="1.3">ต่ำ · จับได้ทุกจุด แต่มีจุดหลอกเยอะ</option>
           </select>
         </div>
         <div class="opt-row" id="optMinSat">
@@ -319,9 +324,18 @@
             <div id="kmzItems" class="kmz-items"></div>
             <button class="btn primary full" id="kmzBtn">สร้าง KMZ</button>
           </div>
+          <div class="card compact" id="lineCard" hidden>
+            <div class="card-title">แผนที่ส่ง LINE (ภาพก่อนบน + ภาพหลังล่าง ในภาพเดียว)</div>
+            <div class="opt-row conv-row"><label for="lineArea">ชื่อบริเวณ</label>
+              <input id="lineArea" autocomplete="off" placeholder="เช่น ต.ในเมือง อ.เมืองหนองคาย จ.หนองคาย"></div>
+            <small class="muted block">ระบบเติมชื่อจากพิกัดกลาง (OpenStreetMap) ให้ก่อน แก้ไขได้ · เว้นว่างได้</small>
+            <div class="line-btns">
+              <button class="btn ghost" id="linePrev">ดูตัวอย่างแผนที่</button>
+            </div>
+          </div>
           <div class="exp-grid">
             <button class="exp-btn" data-exp="pdf"><b>รายงาน PDF</b><small>ภาพเก่า/ใหม่ จุดเปลี่ยนแปลง ตารางพิกัด MGRS</small></button>
-            <button class="exp-btn" data-exp="png"><b>ภาพสำหรับส่ง LINE (PNG)</b><small>ภาพเทียบเก่า-ใหม่ พร้อมพิกัด</small></button>
+            <button class="exp-btn" data-exp="png"><b>แผนที่ส่ง LINE (JPG)</b><small>ภาพเดียว ก่อนบน หลังล่าง ความละเอียดสูง ซูมดูได้ไม่แตก</small></button>
             <button class="exp-btn" data-exp="vector"><b>Shapefile + KML</b><small>จุดเปลี่ยน + วัตถุ AI สำหรับ QGIS / Google Earth</small></button>
             <button class="exp-btn" data-exp="geotiff"><b>GeoTIFF</b><small>ภาพดาวเทียม AI 2.5 ม. + แผนที่ประเภท</small></button>
             <button class="exp-btn all" data-exp="all"><b>ส่งออกทั้งหมด</b><small>ทุกอย่างข้างต้นในโฟลเดอร์เดียว</small></button>

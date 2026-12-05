@@ -68,7 +68,7 @@ class JsApi:
 
 
 def selftest() -> int:
-    """ตรวจสอบระบบโดยไม่เปิดหน้าต่าง: BorderWatch.exe --selftest → เขียนผลลง selftest.txt"""
+    """ตรวจสอบระบบโดยไม่เปิดหน้าต่าง: S.BorderWatch.exe --selftest → เขียนผลลง selftest.txt"""
     import tempfile
     import traceback
     from pathlib import Path

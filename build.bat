@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-rem ===== สร้างโปรแกรม BorderWatch.exe (โฟลเดอร์พกพา) =====
+rem ===== สร้างโปรแกรม S.BorderWatch.exe (โฟลเดอร์พกพา) =====
 cd /d "%~dp0"
 
 if not exist .venv\Scripts\python.exe (
@@ -22,16 +22,16 @@ echo [3/4] สร้าง .exe ด้วย PyInstaller ...
 .venv\Scripts\python.exe -m PyInstaller --noconfirm --clean build.spec || goto :err
 
 rem AGPL-3.0 (YOLO11): แนบซอร์สโค้ดของโปรแกรมไปกับไฟล์แจกด้วย
-powershell -NoProfile -Command "Compress-Archive -Path app.py,core,server,web,tools\*.py,tests,requirements.txt,build.spec,build.bat,README_TH.md,THIRD_PARTY_NOTICES.md -DestinationPath dist\BorderWatch\source_code.zip -Force" || goto :err
-copy /Y THIRD_PARTY_NOTICES.md dist\BorderWatch\ >nul
-copy /Y README_TH.md dist\BorderWatch\ >nul
-powershell -NoProfile -Command "Copy-Item -LiteralPath 'tools\check_system.bat' -Destination ('dist\BorderWatch\' + [char]0x0E15 + [char]0x0E23 + [char]0x0E27 + [char]0x0E08 + [char]0x0E23 + [char]0x0E30 + [char]0x0E1A + [char]0x0E1A + '.bat') -Force" || goto :err
+powershell -NoProfile -Command "Compress-Archive -Path app.py,core,server,web,tools\*.py,tests,requirements.txt,build.spec,build.bat,README_TH.md,THIRD_PARTY_NOTICES.md -DestinationPath dist\S.BorderWatch\source_code.zip -Force" || goto :err
+copy /Y THIRD_PARTY_NOTICES.md dist\S.BorderWatch\ >nul
+copy /Y README_TH.md dist\S.BorderWatch\ >nul
+powershell -NoProfile -Command "Copy-Item -LiteralPath 'tools\check_system.bat' -Destination ('dist\S.BorderWatch\' + [char]0x0E15 + [char]0x0E23 + [char]0x0E27 + [char]0x0E08 + [char]0x0E23 + [char]0x0E30 + [char]0x0E1A + [char]0x0E1A + '.bat') -Force" || goto :err
 
 echo [4/4] บีบอัดเป็น zip สำหรับแจก ...
-.venv\Scripts\python.exe tools\make_zip.py dist\BorderWatch dist\BorderWatch.zip || goto :err
+.venv\Scripts\python.exe tools\make_zip.py dist\S.BorderWatch dist\S.BorderWatch.zip || goto :err
 
 echo.
-echo เสร็จแล้ว: dist\BorderWatch\BorderWatch.exe  และ  dist\BorderWatch.zip
+echo เสร็จแล้ว: dist\S.BorderWatch\S.BorderWatch.exe  และ  dist\S.BorderWatch.zip
 exit /b 0
 
 :err

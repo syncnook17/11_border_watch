@@ -15,8 +15,8 @@
 ## สำหรับเจ้าหน้าที่ (ผู้ใช้งาน)
 
 ### ติดตั้ง
-1. แตกไฟล์ `BorderWatch.zip` ไว้ที่ใดก็ได้ หรือเปิดจาก USB
-2. ดับเบิลคลิก **`BorderWatch.exe`**
+1. แตกไฟล์ `S.BorderWatch.zip` ไว้ที่ใดก็ได้ หรือเปิดจาก USB
+2. ดับเบิลคลิก **`S.BorderWatch.exe`**
 3. ต้องต่ออินเทอร์เน็ต (ช้าได้) เพื่อดึงภาพดาวเทียม — งานโดรน↔โดรนล้วนใช้เน็ตเฉพาะตอนวิเคราะห์ตลิ่ง
 
 > ถ้าไม่พบ WebView2 ให้ติดตั้ง *Microsoft Edge WebView2 Runtime* ที่ https://go.microsoft.com/fwlink/p/?LinkId=2124703
@@ -98,7 +98,7 @@
 - ภาพดาวเทียมที่ผ่าน AI 2.5 ม. **ใช้ดูด้วยตาเท่านั้น ไม่ใช่หลักฐาน**
 - ย้อนหลังหลายปี: พื้นที่เกาะ/สันดอนขึ้นกับระดับน้ำวันถ่ายภาพ → ดูแนวโน้มหลายปี ไม่ใช่ปีเดียว · แนะนำเดือน ก.พ.–มี.ค.
 - โปรแกรม **ไม่เก็บประวัติงาน** ให้กด **ส่งออก** ก่อนปิดทุกครั้ง
-- ตรวจสอบระบบ: `BorderWatch.exe --selftest` → `selftest.txt` · log: `%LOCALAPPDATA%\BorderWatchorderwatch.log`
+- ตรวจสอบระบบ: `S.BorderWatch.exe --selftest` → `selftest.txt` · log: `%LOCALAPPDATA%\BorderWatch\borderwatch.log`
 
 ### เวลาที่ใช้โดยประมาณ (ต่อ 1 งาน)
 | ขนาดพื้นที่ | GPU (เช่น RTX 5060) | CPU อย่างเดียว |
@@ -162,7 +162,7 @@ py -3.14 -m venv .venv-export
 ```bat
 build.bat
 ```
-ผลลัพธ์: `dist\BorderWatch\BorderWatch.exe` (+ `source_code.zip` ตามสัญญา AGPL ของ YOLO11) และ `dist\BorderWatch.zip`
+ผลลัพธ์: `dist\S.BorderWatch\S.BorderWatch.exe` (+ `source_code.zip` ตามสัญญา AGPL ของ YOLO11) และ `dist\S.BorderWatch.zip`
 ลิขสิทธิ์ส่วนประกอบทั้งหมด: `THIRD_PARTY_NOTICES.md`
 
 ### แหล่งข้อมูล / ลิขสิทธิ์

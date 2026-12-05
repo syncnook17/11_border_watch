@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-# PyInstaller: สร้างโฟลเดอร์พกพา dist/BorderWatch/BorderWatch.exe
+# PyInstaller: สร้างโฟลเดอร์พกพา dist/S.BorderWatch/S.BorderWatch.exe
 from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
 
 hidden = (
@@ -36,9 +36,9 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="BorderWatch",
+    name="S.BorderWatch",
     console=False,
     icon="assets/borderwatch.ico",
     version=None,
 )
-coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="BorderWatch")
+coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="S.BorderWatch")

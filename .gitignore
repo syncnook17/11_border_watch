@@ -1,0 +1,33 @@
+# ===== S.BorderWatch =====
+
+# Python virtual environments (สร้างใหม่ได้ ดู README_TH.md)
+.venv/
+.venv-*/
+venv/
+
+# ไฟล์ build ของ PyInstaller / ไฟล์โปรแกรมที่แจก (สร้างใหม่ด้วย build.bat)
+build/
+build_*/
+dist/
+dist_*/
+*.zip
+
+# ต้นฉบับโมเดลที่ tools/export_*.py ดาวน์โหลดเอง (ไฟล์ใหญ่ ดาวน์โหลดใหม่ได้)
+tools/_hf_cache/
+
+# Python cache / test
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# ผลลัพธ์ตอนรันโปรแกรม
+selftest.txt
+*.log
+
+# เครื่องมือแก้ไข / ระบบปฏิบัติการ
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store

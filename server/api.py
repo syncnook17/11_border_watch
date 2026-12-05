@@ -34,7 +34,7 @@ from core.paths import WEB_DIR, WORK_DIR
 import rio_tiler.errors  # noqa: E402,F401
 import rio_tiler.io  # noqa: E402,F401
 
-APP_VERSION = "2.0.1"
+APP_VERSION = "2.1"
 MAX_KM = 15.5        # ดาวเทียม: ยอมเกินเล็กน้อยจาก 15 กม.
 
 app = FastAPI(title="S.BorderWatch")

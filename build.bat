@@ -12,7 +12,7 @@ echo [2/4] ติดตั้งไลบรารี ...
 
 for %%M in (sen2sr_lite_rgbn_x4.onnx buildings_whu_unetpp.onnx objects_yolo11s_obb_dota.onnx) do (
   if not exist models\%%M (
-    echo !! ไม่พบโมเดล AI models\%%M  ให้รัน tools\export_onnx.py และ tools\export_detect.py ก่อน (ดู README_TH.md)
+    echo !! ไม่พบโมเดล AI models\%%M  ให้รัน tools\export_onnx.py และ tools\export_detect.py ก่อน ^(ดู README_TH.md^)
     goto :err
   )
 )

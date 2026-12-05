@@ -20,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import requests
 
-UA = {"User-Agent": "S.BorderWatch/2.0 (desktop GIS app)"}
+UA = {"User-Agent": "S.BorderWatch/2.1 (desktop GIS app)"}
 TIMEOUT = 8
 PHOTON = "https://photon.komoot.io/api/"
 NOMINATIM = "https://nominatim.openstreetmap.org/search"

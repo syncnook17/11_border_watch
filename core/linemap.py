@@ -202,13 +202,11 @@ class _Map:
 
 
 def _mil_parts(v: float, sq: str, step: int, f_big, f_sup, f_sq):
-    """ตัวเลขขอบกริด MGRS: เลขหลัก 2 ตัว (กม. ในจัตุรัส 100 กม.) เช่น 51 · มีอักษรจัตุรัสนำหน้าเมื่อ sq เช่น NB 50
-    กริดทุก 100 ม. ต่อท้ายเลขร้อยเมตรตัวเล็ก เช่น 51⁵"""
+    """ตัวเลขขอบกริด MGRS แบบเต็มทุกเส้น: เขตกริด + จัตุรัส 100 กม. + เลข 3 หลัก (ร้อยเมตร) เช่น 47Q QV 915
+    อ่านต่อกันเป็นพิกัดได้ทันที แบบเดียวกับ "อ่านพิกัด" ในข้อมูลแผนที่"""
     v = int(round(v))
     parts = [(sq + " ", f_sq, 0)] if sq else []
-    parts.append((f"{(v % 100000) // 1000:02d}", f_big, 0))
-    if step < 1000:
-        parts.append((str((v % 1000) // 100), f_sup, -7))
+    parts.append((f"{(v % 100000) // 100:03d}", f_big, 0))
     return parts
 
 
@@ -393,7 +391,7 @@ def _draw_map(tif: Path, result: dict, feats: list[dict], before: bool, sketch: 
 
 
 def _draw_edges(d: _SD, mp: dict, mx: float, my: float):
-    """กรอบ + ตัวเลขขอบกริด MGRS (อักษรจัตุรัสที่เส้นแรก/เส้นที่เปลี่ยนจัตุรัส) + ขีดย่อยที่ขอบ"""
+    """กรอบ + ตัวเลขขอบกริด MGRS แบบเต็มทุกเส้น (เช่น 47Q QV 915) + ขีดย่อยที่ขอบ"""
     m, MW, MH, step = mp["m"], mp["MW"], mp["MH"], mp["step"]
     minE, maxE, minN, maxN = mp["ext"]
     d.rectangle((mx - 1, my - 1, mx + MW, my + MH), outline=BLACK, width=2.5)
@@ -401,9 +399,9 @@ def _draw_edges(d: _SD, mp: dict, mx: float, my: float):
     ll_of = transformer(m.epsg, 4326)
     midE, midN = (minE + maxE) / 2, (minN + maxN) / 2
 
-    def sq_at(e, n):  # อักษรจัตุรัส 100 กม. ของพิกัด UTM (e, n)
+    def sq_at(e, n):  # เขตกริด + อักษรจัตุรัส 100 กม. ของพิกัด UTM (e, n) เช่น "47Q QV"
         lo, la = ll_of.transform(e, n)
-        return to_mgrs(lo, la, 0)[4:6]
+        return to_mgrs(lo, la, 0)[:6]
 
     sq_e = {e: sq_at(e + 1, midN) for e in mp["grid_e"]}
     sq_n = {n: sq_at(midE, n + 1) for n in mp["grid_n"]}
@@ -420,16 +418,15 @@ def _draw_edges(d: _SD, mp: dict, mx: float, my: float):
             py = _cross(mp["lines_n"][n], 0, edge_x)
             if py is not None and 10 < py < MH - 10:
                 lab_n.append((n, my + py, xtick, xbase, dx, al))
-    ve = sorted({v[0] for v in lab_e})
-    vn = sorted({v[0] for v in lab_n}, reverse=True)
-    show_e = {e: sq_e[e] for i, e in enumerate(ve) if i == 0 or sq_e[e] != sq_e[ve[i - 1]]}
-    show_n = {n: sq_n[n] for i, n in enumerate(vn) if i == 0 or sq_n[n] != sq_n[vn[i - 1]]}
+    show_e, show_n = sq_e, sq_n  # เขียนเต็มทุกเส้น ไม่ละอักษรจัตุรัส
     for e, px, ytick, ybase, dy in lab_e:
         d.line((px, ytick, px, ytick + dy), fill=BLACK, width=2)
         _draw_parts(d, px, ybase, _mil_parts(e, show_e.get(e, ""), step, f_big, f_sup, f_sq), "m")
     for n, py, xtick, xbase, dx, al in lab_n:
         d.line((xtick, py, xtick + dx, py), fill=BLACK, width=2)
-        _draw_parts(d, xbase, py + 7, _mil_parts(n, show_n.get(n, ""), step, f_big, f_sup, f_sq), al)
+        # ขอบซ้าย/ขวาที่แคบ: เขตกริด+จัตุรัสอยู่บรรทัดบน เลข 3 หลักอยู่บรรทัดล่าง (ชิดเส้นกริด)
+        _draw_parts(d, xbase, py - 9, [(show_n.get(n, ""), f_sq, 0)], al)
+        _draw_parts(d, xbase, py + 15, _mil_parts(n, "", step, f_big, f_sup, f_sq), al)
 
     # ขีดย่อยที่ขอบกรอบ: ทุก 1/10 ของกริด (1/5 ถ้ากริดเป็น 2, 5) · ขีดยาวที่ครึ่งกริด
     sub = step // (10 if str(step)[0] == "1" else 5)
